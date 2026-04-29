@@ -1,0 +1,28 @@
+{
+    "name": "bb-to-gh-migrator",
+    "version": "1.0.0",
+    "description": "Migrate Bitbucket issues to GitHub with full fidelity (dates, comments, state history, attachments)",
+    "engines": {
+        "node": ">=22.0.0"
+    },
+    "volta": {
+        "node": "22.15.0",
+        "npm": "10.9.2"
+    },
+    "main": "src/index.js",
+    "bin": {
+        "bb-to-gh": "src/index.js"
+    },
+    "scripts": {
+        "start": "node src/index.js",
+        "migrate": "node src/index.js"
+    },
+    "dependencies": {
+        "axios": "^1.7.0",
+        "chalk": "^4.1.2",
+        "commander": "^12.0.0",
+        "dotenv": "^16.4.0",
+        "fs-extra": "^11.2.0",
+        "mime-types": "^2.1.35"
+    }
+}
