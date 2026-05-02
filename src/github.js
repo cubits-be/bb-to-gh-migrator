@@ -29,20 +29,23 @@ function createClient(token) {
   instance._token = token;
 
   // Proactively slow down when primary rate limit is running low.
-  // GitHub's secondary (abuse) limit is harder to detect upfront — the safest
-  // mitigation is to never burst: stay well under 30 write requests/minute.
   instance.interceptors.response.use(async (response) => {
-    const remaining = parseInt(response.headers['x-ratelimit-remaining'] ?? '9999', 10);
+    const remaining = parseInt(
+      response.headers['x-ratelimit-remaining'] ?? '9999',
+      10,
+    );
     const reset = parseInt(response.headers['x-ratelimit-reset'] ?? '0', 10);
     if (remaining < 200 && remaining > 0) {
       const waitMs = reset * 1_000 - Date.now() + 1_000;
       if (waitMs > 0) {
-        log.warn(`Rate limit low (${remaining} remaining). Waiting ${Math.ceil(waitMs / 1000)}s for reset…`);
+        log.warn(
+          `Rate limit low (${remaining} remaining). Waiting ${Math.ceil(waitMs / 1000)}s for reset…`,
+        );
         await sleep(Math.max(waitMs, 0));
       }
     }
     return response;
-  });
+  }, (err) => Promise.reject(err));
 
   return instance;
 }
@@ -50,13 +53,28 @@ function createClient(token) {
 /**
  * Inspect rate-limit headers and wait if needed.
  * Returns true if the caller should retry, false otherwise.
+ * Throws immediately for permission errors (403 without rate-limit signals).
  */
 async function handleRateLimitError(err) {
   const status = err.response?.status;
   if (status !== 429 && status !== 403) return false;
 
   const retryAfter = err.response.headers['retry-after'];
-  const resetEpoch = err.response.headers['x-ratelimit-reset'];
+  const resetEpoch = err.response.headers['x-ratelimit-remaining'] === '0'
+    ? err.response.headers['x-ratelimit-reset']
+    : null;
+
+  // A 403 with no rate-limit signals is a permission error, not a ban.
+  // Retrying won't help — surface it immediately.
+  if (status === 403 && !retryAfter && !resetEpoch) {
+    const message = err.response.data?.message ?? 'unknown';
+    const required = err.response.headers['x-accepted-github-permissions'] ?? '';
+    log.error(
+      `GitHub permission denied (HTTP 403): ${message}` +
+        (required ? `\n  Required permissions: ${required}` : ''),
+    );
+    process.exit(1);
+  }
 
   let waitMs;
   if (retryAfter) {
@@ -67,7 +85,19 @@ async function handleRateLimitError(err) {
     waitMs = 60_000;
   }
 
-  log.warn(`Rate limited. Waiting ${Math.ceil(waitMs / 1000)}s…`);
+  const waitSecs = Math.ceil(waitMs / 1000);
+  const retryAt = new Date(Date.now() + waitMs).toLocaleTimeString();
+
+  // For long bans (>5 min) don't block the terminal — exit and let the user retry.
+  if (waitMs > 5 * 60 * 1_000) {
+    log.error(
+      `GitHub secondary rate limit hit. Retry after ${waitSecs}s (at ${retryAt}).\n` +
+        `  Run again at or after ${retryAt} — progress is saved and will resume automatically.`,
+    );
+    process.exit(2);
+  }
+
+  log.warn(`Rate limited. Waiting ${waitSecs}s (until ${retryAt})…`);
   await sleep(Math.max(waitMs, 0));
   return true;
 }

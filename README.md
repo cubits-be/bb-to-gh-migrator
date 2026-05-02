@@ -37,7 +37,9 @@ cp .env.example .env
 
 - **Empty GitHub repository** — required for issue-number preservation (GitHub issues and PRs share a sequential counter; any existing content shifts numbers).
 - **Bitbucket API token** — create one at [Bitbucket account settings](https://bitbucket.org/account/settings/api-tokens) with the **Issues: Read** scope.
-- **GitHub Personal Access Token (classic)** — needs the `repo` scope (full control of private repositories).
+- **GitHub Personal Access Token** — two options:
+  - **Classic PAT** (recommended) — needs the `repo` scope. Works out of the box with all endpoints including the Import API preview.
+  - **Fine-grained PAT** — requires the following repository permissions: **Issues** (read/write), **Pull requests** (read/write), **Administration** (read/write). The `administration=write` scope is required by the GitHub Issues Import API even though it is not documented.
 
 ---
 
